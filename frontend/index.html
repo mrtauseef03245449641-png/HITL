@@ -19,6 +19,18 @@
         <div class="main-content">
             <!-- Left Sidebar -->
             <aside class="sidebar">
+                <!-- Upload PDF Button -->
+                <div class="sidebar-section">
+                    <button id="uploadBtn" class="upload-btn">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="17 8 12 3 7 8"></polyline>
+                            <line x1="12" y1="3" x2="12" y2="15"></line>
+                        </svg>
+                        Upload PDF
+                    </button>
+                </div>
+
                 <!-- Course Stats -->
                 <div class="sidebar-section">
                     <details class="stats-collapsible">
@@ -74,6 +86,33 @@
         </div>
     </div>
 
+    <!-- Upload Modal -->
+    <div id="uploadModal" class="modal">
+        <div class="modal-content">
+            <span class="close-modal">&times;</span>
+            <h2>Upload Course PDF</h2>
+            <form id="uploadForm">
+                <div class="form-group">
+                    <label for="pdfFile">Select PDF File:</label>
+                    <input type="file" id="pdfFile" accept=".pdf" required>
+                </div>
+                <div class="form-group">
+                    <label for="courseTitle">Course Title:</label>
+                    <input type="text" id="courseTitle" placeholder="Optional - will use filename">
+                </div>
+                <div class="form-group">
+                    <label for="courseLink">Course Link:</label>
+                    <input type="text" id="courseLink" placeholder="Optional URL">
+                </div>
+                <div class="form-group">
+                    <label for="instructor">Instructor:</label>
+                    <input type="text" id="instructor" placeholder="Instructor name">
+                </div>
+                <button type="submit" class="submit-btn">Upload & Process</button>
+            </form>
+            <div id="uploadStatus" class="upload-status"></div>
+        </div>
+    </div>
 
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="script.js?v=9"></script>

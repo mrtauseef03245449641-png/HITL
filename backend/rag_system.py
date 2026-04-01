@@ -5,25 +5,51 @@ from vector_store import VectorStore
 from ai_generator import AIGenerator
 from session_manager import SessionManager
 from search_tools import ToolManager, CourseSearchTool
+from web_search_tools import DuckDuckGoSearchTool, WikipediaSearchTool, HybridSearchTool
+from qa_protocols import QAProtocol, ConfidenceLevel, SourceType
+from multi_agent import MultiAgentSystem
+from database import get_database, DatabaseConfig
 from models import Course, Lesson, CourseChunk
 
 
 class RAGSystem:
-    """Main orchestrator for the Retrieval-Augmented Generation system"""
-    
+    """Main orchestrator for the Retrieval-Augmented Generation system with Agentic Search and QA"""
+
     def __init__(self, config):
         self.config = config
-        
+
         # Initialize core components
         self.document_processor = DocumentProcessor(config.CHUNK_SIZE, config.CHUNK_OVERLAP)
-        self.vector_store = VectorStore(config.CHROMA_PATH, config.EMBEDDING_MODEL, config.MAX_RESULTS)
+        self.vector_store = VectorStore(config.FAISS_PATH, config.EMBEDDING_MODEL, config.MAX_RESULTS)
         self.ai_generator = AIGenerator(config.OLLAMA_HOST, config.OLLAMA_MODEL)
         self.session_manager = SessionManager(config.MAX_HISTORY)
-        
-        # Initialize search tools
+
+        # Initialize Database (PostgreSQL or in-memory fallback)
+        db_config = DatabaseConfig(
+            host=config.DB_HOST,
+            port=config.DB_PORT,
+            database=config.DB_NAME,
+            user=config.DB_USER,
+            password=config.DB_PASSWORD,
+            use_pgvector=config.USE_PGVECTOR
+        )
+        self.db = get_database(db_config)
+
+        # Initialize QA Protocol
+        self.qa_protocol = QAProtocol()
+
+        # Initialize course search tool
         self.tool_manager = ToolManager()
         self.search_tool = CourseSearchTool(self.vector_store)
         self.tool_manager.register_tool(self.search_tool)
+
+        # Initialize web search tools (DuckDuckGo + Wikipedia)
+        self.web_search_tool = HybridSearchTool()
+        self.tool_manager.register_tool(self.web_search_tool)
+
+        # Initialize Multi-Agent System
+        self.multi_agent = MultiAgentSystem(config)
+        self.multi_agent.set_vector_store(self.vector_store)
     
     def add_course_document(self, file_path: str) -> Tuple[Course, int]:
         """
@@ -100,25 +126,26 @@ class RAGSystem:
         
         return total_courses, total_chunks
     
-    def query(self, query: str, session_id: Optional[str] = None) -> Tuple[str, List[str]]:
+    def query(self, query: str, session_id: Optional[str] = None) -> Tuple[str, List[str], Dict]:
         """
-        Process a user query using the RAG system with tool-based search.
-        
+        Process a user query using the RAG system with agentic search and QA protocols.
+
         Args:
             query: User's question
             session_id: Optional session ID for conversation context
-            
+
         Returns:
-            Tuple of (response, sources list - empty for tool-based approach)
+            Tuple of (response, sources list, qa_report dict)
         """
         # Create prompt for the AI with clear instructions
-        prompt = f"""Answer this question about course materials: {query}"""
-        
+        prompt = f"""Answer this question. Use course search for course-related questions,
+and web search (DuckDuckGo + Wikipedia) for general knowledge questions: {query}"""
+
         # Get conversation history if session exists
         history = None
         if session_id:
             history = self.session_manager.get_conversation_history(session_id)
-        
+
         # Generate response using AI with tools
         response = self.ai_generator.generate_response(
             query=prompt,
@@ -126,19 +153,39 @@ class RAGSystem:
             tools=self.tool_manager.get_tool_definitions(),
             tool_manager=self.tool_manager
         )
-        
+
         # Get sources from the search tool
         sources = self.tool_manager.get_last_sources()
 
         # Reset sources after retrieving them
         self.tool_manager.reset_sources()
-        
+
+        # Generate QA report
+        response_id = self.qa_protocol.generate_response_id(query)
+
+        # Determine source types for confidence calculation
+        has_course = any("lesson" in s.lower() or "course" in s.lower() for s in sources)
+        has_web = any("wiki" in s.lower() or "duckduckgo" in s.lower() for s in sources)
+
+        from qa_protocols import ConfidenceScorer
+        confidence_level, confidence_score = ConfidenceScorer.calculate_confidence(
+            response, sources, has_course, has_web
+        )
+
+        qa_report = self.qa_protocol.create_qa_report(
+            response_id=response_id,
+            response=response,
+            sources=sources,
+            confidence_level=confidence_level,
+            confidence_score=confidence_score
+        )
+
         # Update conversation history
         if session_id:
             self.session_manager.add_exchange(session_id, query, response)
-        
-        # Return response with sources from tool searches
-        return response, sources
+
+        # Return response with sources and QA report
+        return response, sources, self.qa_protocol.export_report(response_id)
     
     def get_course_analytics(self) -> Dict:
         """Get analytics about the course catalog"""

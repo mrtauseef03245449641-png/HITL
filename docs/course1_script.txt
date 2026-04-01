@@ -1,6 +1,6 @@
 Course Title: Agent Skills
 Course Link: https://github.com/the-schoolofai/agent-skills-files
-Course Instructor: Rizwan
+Course Instructor: Tauseef
 
 Lesson 1: Introduction to Agent Skills - Marketing Campaign Analysis
 Lesson Link: https://github.com/the-schoolofai/agent-skills-files/tree/main/L1-part-I
